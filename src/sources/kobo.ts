@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requireSecureTransport } from '../http.js';
 import type { Submission } from '@harambee-aid/core';
 import { SourceError, parseSubmissionTime, type SubmissionSource } from './source.js';
 
@@ -8,6 +9,7 @@ export interface KoboSourceOptions {
   token: string;
   pageSize?: number;
   fields?: string[];
+  allowInsecureHttp?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -25,6 +27,7 @@ export class KoboSource implements SubmissionSource {
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: KoboSourceOptions) {
+    requireSecureTransport(opts.server, opts.allowInsecureHttp, (m) => new SourceError(m));
     this.origin = new URL(opts.server).origin;
     this.assetUid = opts.assetUid;
     this.token = opts.token;

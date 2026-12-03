@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { requireSecureTransport } from '../http.js';
 
 export interface SdpClientOptions {
   baseUrl: string;
   apiKey: string;
   timeoutMs?: number;
+  allowInsecureHttp?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -84,6 +86,7 @@ export class SdpClient {
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: SdpClientOptions) {
+    requireSecureTransport(opts.baseUrl, opts.allowInsecureHttp, (m) => new SdpError(m));
     const base = new URL(opts.baseUrl);
     if (!base.pathname.endsWith('/')) base.pathname += '/';
     this.base = base;

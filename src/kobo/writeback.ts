@@ -1,3 +1,5 @@
+import { requireSecureTransport } from '../http.js';
+
 export type KoboValidation = 'approved' | 'not_approved' | 'on_hold';
 
 export interface KoboWritebackOptions {
@@ -6,6 +8,7 @@ export interface KoboWritebackOptions {
   token: string;
   batchSize?: number;
   timeoutMs?: number;
+  allowInsecureHttp?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -30,6 +33,7 @@ export class KoboWriteback {
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: KoboWritebackOptions) {
+    requireSecureTransport(opts.server, opts.allowInsecureHttp, (m) => new KoboWriteError(m));
     this.origin = new URL(opts.server).origin;
     this.assetUid = opts.assetUid;
     this.token = opts.token;
