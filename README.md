@@ -84,6 +84,9 @@ the writer checks that before anything is uploaded.
 - Reads `_submission_time` when it is there. Kobo writes it in UTC without a zone, and it
   is read that way.
 - `delimiter` defaults to a comma.
+- Set `delimiter: 'auto'` to detect commas, semicolons, or tabs from the header.
+  Delimiters inside quoted header cells are ignored; ambiguous or single-column
+  headers fall back to a comma. Explicit delimiters still take precedence.
 
 **KoboSource**
 - Authenticates with your API token and asks for submissions in id order.

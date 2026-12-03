@@ -22,6 +22,40 @@ async function collect(src: CsvSource): Promise<Submission[]> {
 }
 
 describe('CsvSource', () => {
+  it.each([',', ';', '\t'])('detects an opted-in %j delimiter from the header', async (delimiter) => {
+    const p = file(`_id${delimiter}label\r\nsynthetic-1${delimiter}example\r\n`);
+    const rows = await collect(new CsvSource({ path: p, delimiter: 'auto' }));
+    expect(rows[0]).toMatchObject({ id: 'synthetic-1', fields: { label: 'example' } });
+  });
+
+  it('ignores commas, escaped quotes, and newlines inside a quoted header', async () => {
+    const p = file('\uFEFF_id;"label, with ""quotes""\nand commas"\nsynthetic-1;example\n');
+    const rows = await collect(new CsvSource({ path: p, delimiter: 'auto' }));
+    expect(rows[0]?.fields['label, with "quotes"\nand commas']).toBe('example');
+  });
+
+  it('does not inspect delimiter-like content in the data rows', async () => {
+    const p = file('_id;label\nsynthetic-1;"many,commas,in,the,data"\n');
+    const rows = await collect(new CsvSource({ path: p, delimiter: 'auto' }));
+    expect(rows[0]?.fields['label']).toBe('many,commas,in,the,data');
+  });
+
+  it('falls back to comma for a header without delimiter evidence', async () => {
+    const rows = await collect(new CsvSource({ path: file('_id\nsynthetic-1\n'), delimiter: 'auto' }));
+    expect(rows[0]?.id).toBe('synthetic-1');
+  });
+
+  it('falls back to comma when header delimiter counts tie', async () => {
+    const p = file('_id,label;note\nsynthetic-1,example\n');
+    const rows = await collect(new CsvSource({ path: p, delimiter: 'auto' }));
+    expect(rows[0]?.fields['label;note']).toBe('example');
+  });
+
+  it('keeps comma as the default unless detection is explicitly requested', async () => {
+    const p = file('_id;label\nsynthetic-1;example\n');
+    await expect(collect(new CsvSource({ path: p }))).rejects.toThrow(/no "_id" column/);
+  });
+
   it('reads rows with id, time and all fields', async () => {
     const p = file(
       '_id,_submission_time,name,phone\n' +

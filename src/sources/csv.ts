@@ -6,10 +6,40 @@ import { SourceError, parseSubmissionTime, type SubmissionSource } from './sourc
 export interface CsvSourceOptions {
   path: string;
   idColumn?: string;
+  /** Use 'auto' to detect comma, semicolon, or tab from the header. */
   delimiter?: string;
 }
 
 const TIME_COLUMN = '_submission_time';
+
+async function detectDelimiter(path: string): Promise<string> {
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  let quoted = false;
+  let hasContent = false;
+  const choose = (): string => {
+    const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const [delimiter, count] = ranked[0]!;
+    return count > 0 && count > ranked[1]![1] ? delimiter : ',';
+  };
+
+  // Stop after the first non-empty logical record, not the first physical
+  // line: a quoted header may contain newlines. Doubled quotes toggle twice,
+  // keeping their enclosed delimiters out of the counts, even across chunks.
+  for await (const chunk of createReadStream(path, { encoding: 'utf8' })) {
+    for (const char of chunk as string) {
+      if (char === '"') {
+        quoted = !quoted;
+        hasContent = true;
+      } else if (!quoted && (char === '\n' || char === '\r')) {
+        if (hasContent) return choose();
+      } else {
+        if (/\S/.test(char)) hasContent = true;
+        if (!quoted && Object.hasOwn(counts, char)) counts[char]! += 1;
+      }
+    }
+  }
+  return choose();
+}
 
 export class CsvSource implements SubmissionSource {
   private readonly path: string;
@@ -30,13 +60,14 @@ export class CsvSource implements SubmissionSource {
       throw new SourceError(`cannot read csv at ${this.path}: ${(err as Error).message}`);
     }
 
+    const delimiter = this.delimiter === 'auto' ? await detectDelimiter(this.path) : this.delimiter;
     const parser = createReadStream(this.path).pipe(
       parse({
         columns: true,
         bom: true,
         trim: true,
         skip_empty_lines: true,
-        delimiter: this.delimiter,
+        delimiter,
       }),
     );
 
