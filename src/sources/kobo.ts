@@ -7,6 +7,7 @@ export interface KoboSourceOptions {
   assetUid: string;
   token: string;
   pageSize?: number;
+  fields?: string[];
   fetchImpl?: typeof fetch;
 }
 
@@ -20,6 +21,7 @@ export class KoboSource implements SubmissionSource {
   private readonly assetUid: string;
   private readonly token: string;
   private readonly pageSize: number;
+  private readonly fields: string | undefined;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: KoboSourceOptions) {
@@ -27,6 +29,9 @@ export class KoboSource implements SubmissionSource {
     this.assetUid = opts.assetUid;
     this.token = opts.token;
     this.pageSize = opts.pageSize ?? 500;
+    this.fields = opts.fields === undefined
+      ? undefined
+      : JSON.stringify([...new Set(['_id', '_submission_time', ...opts.fields])]);
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
@@ -59,6 +64,14 @@ export class KoboSource implements SubmissionSource {
     // the token only ever goes to the server we were configured with
     if (new URL(url).origin !== this.origin) {
       throw new SourceError('kobo pagination pointed at a different host, refusing to follow it');
+    }
+
+    // Kobo expects a JSON list. Apply it here so pagination links cannot
+    // silently drop the caller's selection or the metadata needed to map rows.
+    if (this.fields !== undefined) {
+      const selected = new URL(url);
+      selected.searchParams.set('fields', this.fields);
+      url = selected.toString();
     }
 
     let res: Response;

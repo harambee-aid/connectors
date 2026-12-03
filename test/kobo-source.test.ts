@@ -18,7 +18,7 @@ async function collect(src: KoboSource): Promise<Submission[]> {
   return out;
 }
 
-function make(fetchImpl: typeof fetch, extra: { pageSize?: number } = {}): KoboSource {
+function make(fetchImpl: typeof fetch, extra: { pageSize?: number; fields?: string[] } = {}): KoboSource {
   return new KoboSource({
     server: SERVER,
     assetUid: 'aAbC123',
@@ -29,6 +29,59 @@ function make(fetchImpl: typeof fetch, extra: { pageSize?: number } = {}): KoboS
 }
 
 describe('KoboSource', () => {
+  it('sends a JSON field selection with required metadata on every page', async () => {
+    const calls: URL[] = [];
+    const fields = ['group/question', '_id', 'label', 'label'];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url);
+      return calls.length === 1
+        ? json({ next: `${SERVER}/api/v2/assets/aAbC123/data/?start=1&fields=%5B%22other%22%5D`, results: [{ _id: 1 }] })
+        : json({ next: null, results: [{ _id: 2 }] });
+    };
+    const rows = await collect(make(fetchImpl, { fields }));
+    expect(rows.map((row) => row.id)).toEqual(['1', '2']);
+    expect(calls).toHaveLength(2);
+    for (const url of calls) {
+      expect(JSON.parse(url.searchParams.get('fields')!)).toEqual([
+        '_id', '_submission_time', 'group/question', 'label',
+      ]);
+    }
+    expect(calls[1]?.searchParams.get('start')).toBe('1');
+    expect(fields).toEqual(['group/question', '_id', 'label', 'label']);
+  });
+
+  it('requests required metadata when the selected fields array is empty', async () => {
+    let requested: URL | undefined;
+    const fetchImpl: typeof fetch = async (input) => {
+      requested = new URL(String(input));
+      return json({ next: null, results: [] });
+    };
+    await collect(make(fetchImpl, { fields: [] }));
+    expect(JSON.parse(requested!.searchParams.get('fields')!)).toEqual(['_id', '_submission_time']);
+  });
+
+  it('does not add field selection to any page when the option is omitted', async () => {
+    const calls: URL[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      calls.push(new URL(String(input)));
+      return json({ next: calls.length === 1 ? `${SERVER}/api/v2/assets/aAbC123/data/?start=1` : null, results: [] });
+    };
+    await collect(make(fetchImpl));
+    expect(calls).toHaveLength(2);
+    expect(calls.every((url) => !url.searchParams.has('fields'))).toBe(true);
+  });
+
+  it('still refuses cross-host pagination when fields are selected', async () => {
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      return json({ next: 'https://other.example/data/', results: [] });
+    };
+    await expect(collect(make(fetchImpl, { fields: ['label'] }))).rejects.toThrow(/different host/);
+    expect(calls).toBe(1);
+  });
+
   it('sends the token and asks for ordered json pages', async () => {
     const calls: { url: string; headers: Headers }[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {

@@ -86,6 +86,10 @@ the writer checks that before anything is uploaded.
 - `delimiter` defaults to a comma.
 
 **KoboSource**
+- Accepts `fields: ['group/question', 'household_size']` to request only selected
+  questions on every page. `_id` and `_submission_time` are always included in that
+  selection, and duplicate field names are removed. Omitting `fields` keeps the full
+  submission behavior; `fields: []` requests metadata only.
 - Authenticates with your API token and asks for submissions in id order.
 - Follows the `next` link only when it stays on the configured server, so the token never
   goes to another host.
