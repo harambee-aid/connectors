@@ -20,6 +20,7 @@ Needs Node 22 or newer. The package is ESM only.
 
 | Export | What it does |
 |---|---|
+| `ArraySource` | Serves submissions from an array in memory, with no file or server |
 | `CsvSource` | Reads submissions from a CSV file, such as a KoboToolbox export |
 | `KoboSource` | Reads submissions from the KoboToolbox API, page by page |
 | `KoboWriteback` | Marks submissions Approved, Not Approved or On Hold in Kobo |
@@ -61,6 +62,22 @@ await sdp.uploadInstructions(disbursement.id, csv);
 for await (const p of sdp.listPayments({ type: 'DISBURSEMENT' })) {
   console.log(p.externalPaymentId, p.status);
 }
+```
+
+## Try it without a file or a server
+
+`ArraySource` serves submissions from an array. It can be read more than once, so it is handy for
+trying the pipeline or writing a test.
+
+```ts
+import { ArraySource } from '@harambee-aid/connectors';
+
+const source = new ArraySource([
+  { id: 'example-1', submittedAt: new Date('2026-01-01T00:00:00Z'), fields: { name: 'Example One', members: '3' } },
+  { id: 'example-2', submittedAt: new Date('2026-01-02T00:00:00Z'), fields: { name: 'Example Two', members: '5' } },
+]);
+
+for await (const s of source.read()) console.log(s.id);
 ```
 
 ## Staging, never paying
