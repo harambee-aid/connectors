@@ -124,6 +124,16 @@ export class SdpClient {
     });
   }
 
+  async getPayment(id: string): Promise<SdpPayment> {
+    const res = await this.send(this.url(`payments/${encodeURIComponent(id)}`));
+    const p = this.parse(paymentSchema, res);
+    const payment: SdpPayment = { id: p.id, status: p.status, amount: p.amount };
+    if (p.external_payment_id) payment.externalPaymentId = p.external_payment_id;
+    if (p.stellar_transaction_id) payment.stellarTransactionId = p.stellar_transaction_id;
+    if (p.disbursement) payment.disbursementId = p.disbursement.id;
+    return payment;
+  }
+
   async *listPayments(query: PaymentQuery = {}): AsyncIterable<SdpPayment> {
     const first = this.url('payments');
     first.searchParams.set('page_limit', String(query.pageSize ?? 100));

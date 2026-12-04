@@ -211,3 +211,35 @@ describe('staging only', () => {
     expect(methods.filter((m) => /^(start|approve|pause|resume|release|cancel|pay)/i.test(m))).toEqual([]);
   });
 });
+
+describe('getPayment', () => {
+  it('fetches a single payment by id', async () => {
+    const { sdp, calls } = client(() =>
+      json({
+        id: 'p1',
+        status: 'SUCCESS',
+        amount: '10.00',
+        external_payment_id: 'sub-p1',
+        disbursement: { id: 'd1', name: 'Nov' },
+        stellar_transaction_id: 'txhash',
+      }),
+    );
+    const p = await sdp.getPayment('p1');
+    expect(p).toEqual({
+      id: 'p1',
+      status: 'SUCCESS',
+      amount: '10.00',
+      externalPaymentId: 'sub-p1',
+      disbursementId: 'd1',
+      stellarTransactionId: 'txhash',
+    });
+    expect(calls[0]!.url.pathname).toBe('/payments/p1');
+  });
+
+  it('throws SdpError with status 404 when not found', async () => {
+    const { sdp } = client(() => json({ error: 'Not found' }, 404));
+    const err = (await sdp.getPayment('nope').catch((e: unknown) => e)) as SdpError;
+    expect(err).toBeInstanceOf(SdpError);
+    expect(err.status).toBe(404);
+  });
+});
