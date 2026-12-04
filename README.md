@@ -99,6 +99,15 @@ the writer checks that before anything is uploaded.
 - Repeat groups come through as arrays and are read with `core`'s field mapping, for
   example `members[0]/name`.
 
+Use the base URL shown in your browser when you sign in to KoboToolbox as `server`.
+For the public instances, use [Global](https://kf.kobotoolbox.org/) or
+[European Union](https://eu.kobotoolbox.org/). For a self-hosted instance, use the base
+URL supplied by your organization.
+
+On that same server, open your profile menu, then **Account Settings → Security**,
+and copy your API key into the `token` option. Use the token from the selected
+server. See the [KoboToolbox API guide](https://support.kobotoolbox.org/api.html).
+
 **KoboWriteback**
 - Kobo only lets a client set the validation status, so that is all this does. It never
   edits the answers a respondent gave.
