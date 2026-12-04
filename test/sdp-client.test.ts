@@ -212,6 +212,29 @@ describe('staging only', () => {
   });
 });
 
+describe('health', () => {
+  it('returns the version from GET /health (no auth required)', async () => {
+    const { sdp, calls } = client(() => json({ version: '7.1.0', status: 'pass' }));
+    const h = await sdp.health();
+    expect(h.version).toBe('7.1.0');
+    expect(calls[0]!.url.pathname).toBe('/health');
+    expect(calls[0]!.headers.get('authorization')).toBeNull();
+  });
+
+  it('throws an SdpError naming the address when unreachable', async () => {
+    const { sdp } = client(() => { throw new Error('ECONNREFUSED'); });
+    const err = (await sdp.health().catch((e: unknown) => e)) as SdpError;
+    expect(err).toBeInstanceOf(SdpError);
+    expect(err.message).toMatch(/cannot reach the SDP/);
+    expect(err.message).toContain(BASE);
+  });
+
+  it('throws when the response is not ok', async () => {
+    const { sdp } = client(() => new Response('', { status: 503 }));
+    await expect(sdp.health()).rejects.toThrow(/http 503/);
+  });
+});
+
 describe('getPayment', () => {
   it('fetches a single payment by id', async () => {
     const { sdp, calls } = client(() =>

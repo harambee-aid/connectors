@@ -31,6 +31,10 @@ export interface SdpPayment {
   stellarTransactionId?: string;
 }
 
+export interface SdpHealth {
+  version: string;
+}
+
 export interface PaymentQuery {
   status?: string;
   type?: 'DISBURSEMENT' | 'DIRECT';
@@ -75,6 +79,10 @@ const errorSchema = z.object({
   extras: z.record(z.string(), z.unknown()).optional(),
 });
 
+const healthSchema = z.object({
+  version: z.string(),
+});
+
 // this client can stage a disbursement but has no way to start one. releasing
 // the money stays a decision for the organization's own approver in the SDP
 export class SdpClient {
@@ -90,6 +98,30 @@ export class SdpClient {
     this.apiKey = opts.apiKey;
     this.timeoutMs = opts.timeoutMs ?? 30_000;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+  }
+
+  async health(): Promise<SdpHealth> {
+    let res: Response;
+    try {
+      res = await this.fetchImpl(this.url('health'), {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (err) {
+      throw new SdpError(
+        `cannot reach the SDP at ${this.base.origin}: ${(err as Error).message}`,
+      );
+    }
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = undefined;
+    }
+    if (!res.ok) throw this.failure(res.status, json);
+    if (json === undefined) throw new SdpError('the SDP returned a response that is not json');
+    return this.parse(healthSchema, json);
   }
 
   async createDisbursement(input: NewDisbursement): Promise<SdpDisbursement> {
