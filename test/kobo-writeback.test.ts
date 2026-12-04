@@ -125,3 +125,54 @@ describe('KoboWriteback - dry run', () => {
   });
 });
 
+describe('KoboWriteback - retry on 429 and server errors', () => {
+  it('retries a 429 and succeeds on the next attempt', async () => {
+    let attempt = 0;
+    const sleepDelays: number[] = [];
+    const { kobo, calls } = setup(
+      () => {
+        attempt++;
+        return attempt === 1
+          ? new Response('{}', { status: 429, headers: { 'retry-after': '1' } })
+          : new Response('{"detail":"ok"}');
+      },
+      async (ms) => { sleepDelays.push(ms); },
+    );
+    await kobo.setValidation(['1'], 'approved');
+    expect(calls).toHaveLength(2);
+    expect(sleepDelays).toHaveLength(1);
+    expect(sleepDelays[0]).toBe(1000); // 1 second from Retry-After header
+  });
+
+  it('retries a 500 up to 3 times then throws', async () => {
+    const { kobo, calls } = setup(() => new Response('{}', { status: 500 }), noSleep);
+    await expect(kobo.setValidation(['1'], 'approved')).rejects.toThrow(/http 500/);
+    expect(calls).toHaveLength(4); // 1 initial + 3 retries
+  });
+
+  it('uses exponential backoff when no Retry-After is given', async () => {
+    let attempt = 0;
+    const sleepDelays: number[] = [];
+    const { kobo, calls } = setup(
+      () => {
+        attempt++;
+        return attempt < 3
+          ? new Response('{}', { status: 500 })
+          : new Response('{"detail":"ok"}');
+      },
+      async (ms) => { sleepDelays.push(ms); },
+    );
+    await kobo.setValidation(['1'], 'approved');
+    expect(calls).toHaveLength(3);
+    expect(sleepDelays[0]).toBe(1000);
+    expect(sleepDelays[1]).toBe(2000);
+  });
+
+  it('does not retry 401, 403 or 404', async () => {
+    for (const status of [401, 403, 404]) {
+      const { kobo, calls } = setup(() => new Response('{}', { status }), noSleep);
+      await kobo.setValidation(['1'], 'approved').catch(() => {});
+      expect(calls).toHaveLength(1);
+    }
+  });
+});

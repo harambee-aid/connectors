@@ -24,6 +24,9 @@ const UIDS: Record<KoboValidation, string> = {
   on_hold: 'validation_status_on_hold',
 };
 
+const MAX_RETRIES = 3;
+const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 // kobo only lets a client set a submission's validation status, so that is all
 // this does. it never edits the answers a respondent gave
 export class KoboWriteback {
@@ -33,6 +36,7 @@ export class KoboWriteback {
   private readonly batchSize: number;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(opts: KoboWritebackOptions) {
     this.origin = new URL(opts.server).origin;
@@ -41,6 +45,7 @@ export class KoboWriteback {
     this.batchSize = opts.batchSize ?? 100;
     this.timeoutMs = opts.timeoutMs ?? 30_000;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   // returns how many submissions it asked kobo to update.
@@ -58,20 +63,50 @@ export class KoboWriteback {
     if (opts.dryRun) return ids.length;
 
     for (let i = 0; i < ids.length; i += this.batchSize) {
-      await this.patch(ids.slice(i, i + this.batchSize), UIDS[status]);
+      await this.patchWithRetry(ids.slice(i, i + this.batchSize), UIDS[status]);
     }
     return ids.length;
   }
 
-  private async patch(ids: number[], uid: string): Promise<void> {
+  private async patchWithRetry(ids: number[], uid: string): Promise<void> {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      const res = await this.patch(ids, uid);
+      if (res.ok) return;
+
+      // 401, 403, 404 are definitive, no retry
+      if (res.status === 401 || res.status === 403) {
+        throw new KoboWriteError(`kobo rejected the api token (http ${res.status})`);
+      }
+      if (res.status === 404) {
+        throw new KoboWriteError(`kobo asset ${this.assetUid} not found on ${this.origin}`);
+      }
+
+      if (!RETRY_STATUSES.has(res.status)) {
+        throw new KoboWriteError(`kobo request failed (http ${res.status})`);
+      }
+
+      if (attempt < MAX_RETRIES) {
+        const retryAfterHeader = res.headers.get('retry-after');
+        const retryAfterMs = retryAfterHeader ? Number(retryAfterHeader) * 1000 : NaN;
+        const delay = isFinite(retryAfterMs) && retryAfterMs > 0
+          ? retryAfterMs
+          : Math.min(1000 * 2 ** attempt, 8000);
+        await this.sleep(delay);
+        continue;
+      }
+
+      throw new KoboWriteError(`kobo request failed (http ${res.status})`);
+    }
+  }
+
+  private async patch(ids: number[], uid: string): Promise<Response> {
     const url = new URL(
       `/api/v2/assets/${encodeURIComponent(this.assetUid)}/data/validation_statuses/`,
       this.origin,
     );
 
-    let res: Response;
     try {
-      res = await this.fetchImpl(url, {
+      return await this.fetchImpl(url, {
         method: 'PATCH',
         headers: {
           Authorization: `Token ${this.token}`,
@@ -84,13 +119,5 @@ export class KoboWriteback {
     } catch (err) {
       throw new KoboWriteError(`cannot reach kobo at ${this.origin}: ${(err as Error).message}`);
     }
-
-    if (res.status === 401 || res.status === 403) {
-      throw new KoboWriteError(`kobo rejected the api token (http ${res.status})`);
-    }
-    if (res.status === 404) {
-      throw new KoboWriteError(`kobo asset ${this.assetUid} not found on ${this.origin}`);
-    }
-    if (!res.ok) throw new KoboWriteError(`kobo request failed (http ${res.status})`);
   }
 }
