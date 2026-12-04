@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { KoboWriteError, KoboWriteback } from '../src/kobo/writeback.js';
 
 const TOKEN = 'secret-token';
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const noSleep = async (_ms: number) => {};
 
 interface Call {
   url: URL;
@@ -10,7 +12,10 @@ interface Call {
   body: { payload: { submission_ids: number[]; 'validation_status.uid': string } };
 }
 
-function setup(handler: (call: Call) => Response = () => new Response('{"detail":"ok"}')) {
+function setup(
+  handler: (call: Call) => Response = () => new Response('{"detail":"ok"}'),
+  sleep = noSleep,
+) {
   const calls: Call[] = [];
   const fetchImpl: typeof fetch = async (input, init = {}) => {
     const call: Call = {
@@ -28,6 +33,7 @@ function setup(handler: (call: Call) => Response = () => new Response('{"detail"
     token: TOKEN,
     batchSize: 2,
     fetchImpl,
+    sleep,
   });
   return { kobo, calls };
 }
@@ -85,7 +91,8 @@ describe('KoboWriteback', () => {
     const missing = setup(() => new Response('{}', { status: 404 })).kobo;
     await expect(missing.setValidation(['1'], 'approved')).rejects.toThrow(/asset aAbC123 not found/);
 
-    const broken = setup(() => new Response('{}', { status: 500 })).kobo;
+    // 500 retries but eventually throws; use noSleep so the test is fast
+    const broken = setup(() => new Response('{}', { status: 500 }), noSleep).kobo;
     await expect(broken.setValidation(['1'], 'approved')).rejects.toThrow(/http 500/);
   });
 
@@ -101,3 +108,20 @@ describe('KoboWriteback', () => {
     await expect(kobo.setValidation(['1'], 'approved')).rejects.toThrow(/cannot reach kobo/);
   });
 });
+
+describe('KoboWriteback - dry run', () => {
+  it('returns the count without calling fetch', async () => {
+    const { kobo, calls } = setup();
+    const count = await kobo.setValidation(['10', '20', '30'], 'approved', { dryRun: true });
+    expect(count).toBe(3);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('deduplicates before counting in dry run', async () => {
+    const { kobo, calls } = setup();
+    const count = await kobo.setValidation(['10', '10', '20'], 'on_hold', { dryRun: true });
+    expect(count).toBe(2);
+    expect(calls).toHaveLength(0);
+  });
+});
+

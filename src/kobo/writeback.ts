@@ -1,5 +1,9 @@
 export type KoboValidation = 'approved' | 'not_approved' | 'on_hold';
 
+export interface SetValidationOptions {
+  dryRun?: boolean;
+}
+
 export interface KoboWritebackOptions {
   server: string;
   assetUid: string;
@@ -7,6 +11,7 @@ export interface KoboWritebackOptions {
   batchSize?: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export class KoboWriteError extends Error {
@@ -38,12 +43,19 @@ export class KoboWriteback {
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
-  // returns how many submissions it asked kobo to update
-  async setValidation(submissionIds: readonly string[], status: KoboValidation): Promise<number> {
+  // returns how many submissions it asked kobo to update.
+  // with dryRun: true, returns the count without sending any requests.
+  async setValidation(
+    submissionIds: readonly string[],
+    status: KoboValidation,
+    opts: SetValidationOptions = {},
+  ): Promise<number> {
     const ids = [...new Set(submissionIds)].map((id) => {
       if (!/^\d+$/.test(id)) throw new KoboWriteError(`"${id}" is not a kobo submission id`);
       return Number(id);
     });
+
+    if (opts.dryRun) return ids.length;
 
     for (let i = 0; i < ids.length; i += this.batchSize) {
       await this.patch(ids.slice(i, i + this.batchSize), UIDS[status]);
