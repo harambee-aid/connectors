@@ -43,7 +43,9 @@ export interface SdpHealth {
 export interface PaymentQuery {
   status?: string;
   type?: 'DISBURSEMENT' | 'DIRECT';
+  receiverId?: string;
   createdAfter?: Date;
+  createdBefore?: Date;
   pageSize?: number;
 }
 
@@ -181,8 +183,10 @@ export class SdpClient {
     first.searchParams.set('page_limit', String(query.pageSize ?? 100));
     if (query.status) first.searchParams.set('status', query.status);
     if (query.type) first.searchParams.set('type', query.type);
+    if (query.receiverId) first.searchParams.set('receiver_id', query.receiverId);
     // the platform only accepts a calendar date here and rejects a full timestamp
     if (query.createdAfter) first.searchParams.set('created_at_after', query.createdAfter.toISOString().slice(0, 10));
+    if (query.createdBefore) first.searchParams.set('created_at_before', query.createdBefore.toISOString().slice(0, 10));
 
     let next: URL | undefined = first;
     while (next) {

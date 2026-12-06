@@ -137,6 +137,33 @@ describe('listPayments', () => {
     expect(q.get('created_at_after')).toBe('2026-11-01');
   });
 
+  it('sends the receiver and the upper date bound, with the date as YYYY-MM-DD', async () => {
+    const { sdp, calls } = client(() => json({ pagination: {}, data: [] }));
+
+    await collect(
+      sdp.listPayments({
+        receiverId: 'r-123',
+        createdAfter: new Date('2026-11-01T23:59:59Z'),
+        createdBefore: new Date('2026-11-30T12:34:56Z'),
+      }),
+    );
+
+    const q = calls[0]!.url.searchParams;
+    expect(q.get('receiver_id')).toBe('r-123');
+    expect(q.get('created_at_after')).toBe('2026-11-01');
+    expect(q.get('created_at_before')).toBe('2026-11-30');
+  });
+
+  it('leaves the new filters out of the query when they are not set', async () => {
+    const { sdp, calls } = client(() => json({ pagination: {}, data: [] }));
+
+    await collect(sdp.listPayments({ status: 'SUCCESS' }));
+
+    const q = calls[0]!.url.searchParams;
+    expect(q.has('receiver_id')).toBe(false);
+    expect(q.has('created_at_before')).toBe(false);
+  });
+
   it('maps the fields we care about', async () => {
     const { sdp } = client(() =>
       json({ pagination: {}, data: [payment('1', { stellar_transaction_id: 'abc' })] }),
