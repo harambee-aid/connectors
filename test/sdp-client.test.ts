@@ -205,10 +205,17 @@ describe('errors', () => {
 });
 
 describe('staging only', () => {
-  it('has no way to start or approve a disbursement', () => {
+  it('has no way to start, approve, pause or retry a disbursement or payment', () => {
     const { sdp } = client(() => json({}));
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(sdp));
-    expect(methods.filter((m) => /^(start|approve|pause|resume|release|cancel|pay)/i.test(m))).toEqual([]);
+    const forbidden = methods.filter((m) =>
+      /^(start|approve|pause|resume|release|cancel|pay|retry)/i.test(m),
+    );
+    expect(
+      forbidden,
+      `SdpClient must never move money, but it now exposes: ${forbidden.join(', ')}. ` +
+        'Read the "What this client will never do" section of the README before adding it.',
+    ).toEqual([]);
   });
 });
 

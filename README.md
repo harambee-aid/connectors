@@ -127,11 +127,22 @@ for await (const s of source.read()) console.log(s.id);
 
 The CommCare source is tested against responses based on the documented API, not a live server.
 
-## Staging, never paying
+## What this client will never do
 
-`SdpClient` has no method to start, pause or approve a disbursement, and a test keeps it
-that way. Uploading the instruction file moves a disbursement from `DRAFT` to `READY`.
-Only a person in the SDP can start it, and starting is what begins payments.
+`SdpClient` has no method to start, approve, pause, resume, cancel or retry a disbursement
+or a payment, and a test keeps it that way. Uploading the instruction file moves a
+disbursement from `DRAFT` to `READY`. Only a person with approval rights in the SDP can
+start it, and starting is what begins payments.
+
+The platform does expose `PATCH /disbursements/{id}/status` and `PATCH /payments/retry`,
+and both can move money. This client does not wrap either one on purpose. A method on a
+library is easy to call twice, to call from a retry loop, or to call with a key that was
+copied somewhere it should not be, and a payment that has already been sent cannot be
+undone by fixing the code afterwards. Leaving the last step to a person is the control
+that still holds when the caller is wrong.
+
+If a program really needs those calls, do them in the platform dashboard, where an
+approver sees the disbursement and its payments before anything moves.
 
 ## How payments are matched back
 
