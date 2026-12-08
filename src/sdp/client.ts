@@ -1,5 +1,57 @@
 import { z } from 'zod';
 
+/**
+ * The statuses the SDP assigns to a payment. Exported as a list as well as a
+ * type so a value from an untyped source can be checked before it is used.
+ */
+export const SDP_PAYMENT_STATUSES = Object.freeze([
+  'DRAFT',
+  'READY',
+  'PENDING',
+  'PAUSED',
+  'SUCCESS',
+  'FAILED',
+  'CANCELED',
+] as const);
+
+export type SdpPaymentStatus = (typeof SDP_PAYMENT_STATUSES)[number];
+
+/** The statuses the SDP assigns to a disbursement. */
+export const SDP_DISBURSEMENT_STATUSES = Object.freeze([
+  'DRAFT',
+  'READY',
+  'STARTED',
+  'PAUSED',
+  'COMPLETED',
+  'CANCELED',
+] as const);
+
+export type SdpDisbursementStatus = (typeof SDP_DISBURSEMENT_STATUSES)[number];
+
+/**
+ * A status this version of the client does not know. A newer SDP can add one at
+ * any time, so responses keep the value verbatim instead of failing to parse.
+ */
+export type SdpUnknownStatus = string & { readonly __sdpUnknownStatus?: never };
+
+export type SdpPaymentStatusValue = SdpPaymentStatus | SdpUnknownStatus;
+export type SdpDisbursementStatusValue = SdpDisbursementStatus | SdpUnknownStatus;
+
+// the guards read their own snapshot, so they keep answering correctly even if
+// a caller reaches past the readonly type and edits the exported array
+const paymentStatuses: ReadonlySet<string> = new Set(SDP_PAYMENT_STATUSES);
+const disbursementStatuses: ReadonlySet<string> = new Set(SDP_DISBURSEMENT_STATUSES);
+
+/** True when the platform documents this payment status. */
+export function isSdpPaymentStatus(value: string): value is SdpPaymentStatus {
+  return paymentStatuses.has(value);
+}
+
+/** True when the platform documents this disbursement status. */
+export function isSdpDisbursementStatus(value: string): value is SdpDisbursementStatus {
+  return disbursementStatuses.has(value);
+}
+
 export interface SdpClientOptions {
   baseUrl: string;
   apiKey: string;
@@ -19,12 +71,12 @@ export interface NewDisbursement {
 export interface SdpDisbursement {
   id: string;
   name: string;
-  status: string;
+  status: SdpDisbursementStatusValue;
 }
 
 export interface SdpPayment {
   id: string;
-  status: string;
+  status: SdpPaymentStatusValue;
   amount: string;
   externalPaymentId?: string;
   disbursementId?: string;
@@ -41,7 +93,7 @@ export interface SdpHealth {
 }
 
 export interface PaymentQuery {
-  status?: string;
+  status?: SdpPaymentStatus;
   type?: 'DISBURSEMENT' | 'DIRECT';
   createdAfter?: Date;
   pageSize?: number;
@@ -67,6 +119,8 @@ const disbursementSchema = z.object({
 
 const paymentSchema = z.object({
   id: z.string().min(1),
+  // kept as a plain string on purpose: an unrecognised status is carried
+  // through, not rejected, so a platform update cannot break a run
   status: z.string(),
   amount: z.string(),
   external_payment_id: z.string().optional(),

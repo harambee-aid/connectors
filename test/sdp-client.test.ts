@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { SdpClient, SdpError, type SdpPayment } from '../src/sdp/client.js';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  SDP_DISBURSEMENT_STATUSES,
+  SDP_PAYMENT_STATUSES,
+  SdpClient,
+  SdpError,
+  isSdpDisbursementStatus,
+  isSdpPaymentStatus,
+  type PaymentQuery,
+  type SdpPayment,
+  type SdpPaymentStatus,
+} from '../src/sdp/client.js';
 
 const BASE = 'http://acme.stellar.local:8000';
 const KEY = 'SDP_secret_key';
@@ -296,3 +306,60 @@ describe('listDisbursementReceivers', () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe('status unions', () => {
+  it('publishes the documented statuses in platform order', () => {
+    expect([...SDP_PAYMENT_STATUSES]).toEqual([
+      'DRAFT',
+      'READY',
+      'PENDING',
+      'PAUSED',
+      'SUCCESS',
+      'FAILED',
+      'CANCELED',
+    ]);
+    expect([...SDP_DISBURSEMENT_STATUSES]).toEqual([
+      'DRAFT',
+      'READY',
+      'STARTED',
+      'PAUSED',
+      'COMPLETED',
+      'CANCELED',
+    ]);
+  });
+
+  it('recognises every documented status and rejects a typo or a lower-case value', () => {
+    for (const status of SDP_PAYMENT_STATUSES) expect(isSdpPaymentStatus(status)).toBe(true);
+    for (const status of SDP_DISBURSEMENT_STATUSES) expect(isSdpDisbursementStatus(status)).toBe(true);
+
+    expect(isSdpPaymentStatus('SUCESS')).toBe(false);
+    expect(isSdpPaymentStatus('success')).toBe(false);
+    expect(isSdpDisbursementStatus('COMPLETE')).toBe(false);
+    // the two vocabularies are not interchangeable
+    expect(isSdpDisbursementStatus('SUCCESS')).toBe(false);
+  });
+
+  it('keeps a status this client does not know instead of throwing', async () => {
+    const { sdp } = client(() =>
+      json({ pagination: {}, data: [{ id: 'p1', status: 'ON_HOLD', amount: '3.00' }] }),
+    );
+
+    expect(await collect(sdp.listPayments())).toEqual([
+      { id: 'p1', status: 'ON_HOLD', amount: '3.00' },
+    ]);
+  });
+
+  it('freezes the published lists so a caller cannot change what a guard says', () => {
+    expect(Object.isFrozen(SDP_PAYMENT_STATUSES)).toBe(true);
+    expect(Object.isFrozen(SDP_DISBURSEMENT_STATUSES)).toBe(true);
+  });
+
+  it('narrows the query filter to the payment union', () => {
+    expectTypeOf<PaymentQuery['status']>().toEqualTypeOf<SdpPaymentStatus | undefined>();
+  });
+});
+
+// this line only exists for tsc: if a typo ever joined the union, the type
+// below would be `never` and the assignment would stop compiling
+const typoIsRejected: 'SUCESS' extends SdpPaymentStatus ? never : true = true;
+void typoIsRejected;
