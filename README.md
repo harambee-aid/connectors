@@ -185,6 +185,42 @@ server. See the [KoboToolbox API guide](https://support.kobotoolbox.org/api.html
 - Failures raise `SdpError` with the HTTP status. When the SDP rejects the instruction
   file, the line-by-line reasons are in `error.extras`.
 
+## Runnable examples
+
+`examples/` has two short scripts that use the package the way a user would.
+
+**CSV to an instruction file** reads invented registrations, builds a batch and prints the
+instruction CSV the SDP takes. No network and no credentials, so CI runs it on every
+change:
+
+```sh
+pnpm install
+pnpm build          # the examples import the built package
+node examples/csv-to-instructions.mjs
+```
+
+```csv
+phone,id,amount,verification,paymentID
++254712000001,synthetic-001,1000.00,1990-04-12,synthetic-001
++254712000002,synthetic-002,1750.00,1985-09-30,synthetic-002
+```
+
+A row that cannot be paid is listed on stderr with the reason, so stdout stays a clean CSV
+you can redirect to a file.
+
+**Kobo read** prints the first submission ids of one form. It needs read access to that
+form, so it does not run in CI:
+
+```sh
+KOBO_SERVER=https://kf.kobotoolbox.org \
+KOBO_ASSET_UID=your-form-uid \
+KOBO_TOKEN=your-api-token \
+node examples/kobo-read.mjs
+```
+
+The token is the API key from your profile menu on that server, the same one `KoboSource`
+takes. Nothing is written back to Kobo.
+
 ## Development
 
 ```sh
