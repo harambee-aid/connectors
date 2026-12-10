@@ -74,7 +74,12 @@ export class KoboWriteback {
       if (res.ok) return;
 
       // 401, 403, 404 are definitive, no retry
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
+        throw new KoboWriteError(
+          `kobo rejected the api token (http 401) on ${this.origin}. Check that the token was created on this server.`,
+        );
+      }
+      if (res.status === 403) {
         throw new KoboWriteError(`kobo rejected the api token (http ${res.status})`);
       }
       if (res.status === 404) {

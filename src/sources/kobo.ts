@@ -125,7 +125,12 @@ export class KoboSource implements SubmissionSource {
       throw new SourceError(`cannot reach kobo at ${this.origin}: ${(err as Error).message}`);
     }
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
+      throw new SourceError(
+        `kobo rejected the api token (http 401) on ${this.origin}. Check that the token was created on this server.`,
+      );
+    }
+    if (res.status === 403) {
       throw new SourceError(`kobo rejected the api token (http ${res.status})`);
     }
     if (res.status === 404) {

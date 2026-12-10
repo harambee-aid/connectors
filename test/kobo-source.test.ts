@@ -181,6 +181,8 @@ describe('KoboSource', () => {
     const err = await collect(make(unauthorized)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(SourceError);
     expect((err as Error).message).toMatch(/rejected the api token/);
+    expect((err as Error).message).toContain(SERVER);
+    expect((err as Error).message).toContain('Check that the token was created on this server.');
     expect((err as Error).message).not.toContain('secret-token');
 
     const missing: typeof fetch = async () => json({ detail: 'Not found.' }, 404);

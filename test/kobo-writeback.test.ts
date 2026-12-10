@@ -86,6 +86,8 @@ describe('KoboWriteback', () => {
     const err = (await unauthorized.setValidation(['1'], 'approved').catch((e: unknown) => e)) as Error;
     expect(err).toBeInstanceOf(KoboWriteError);
     expect(err.message).toMatch(/rejected the api token/);
+    expect(err.message).toContain('https://kf.kobotoolbox.org');
+    expect(err.message).toContain('Check that the token was created on this server.');
     expect(err.message).not.toContain(TOKEN);
 
     const missing = setup(() => new Response('{}', { status: 404 })).kobo;
