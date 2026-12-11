@@ -160,6 +160,9 @@ the writer checks that before anything is uploaded.
 - Authenticates with your API token and asks for submissions in id order.
 - Follows the `next` link only when it stays on the configured server, so the token never
   goes to another host.
+- Refuses `http:` URLs unless the host is `localhost`, `127.0.0.1`, `[::1]` or ends in
+  `.localhost`, so the token is never sent in cleartext. Set `allowInsecureHttp: true` to
+  allow plain http on a private network you trust.
 - Repeat groups come through as arrays and are read with `core`'s field mapping, for
   example `members[0]/name`.
 
@@ -176,12 +179,18 @@ server. See the [KoboToolbox API guide](https://support.kobotoolbox.org/api.html
 - Kobo only lets a client set the validation status, so that is all this does. It never
   edits the answers a respondent gave.
 - Sends submissions in batches and refuses ids that are not numbers before sending any.
+- Checks its `baseUrl` with the same `http:` rule as `KoboSource`, so the token is never
+  sent in cleartext. `allowInsecureHttp: true` has the same meaning here.
 
 **SdpClient**
 - Authenticates with `Authorization: Bearer SDP_...`. The key is never put in an error
   message.
 - The SDP is multi-tenant and picks the tenant from the subdomain, so `baseUrl` looks like
-  `http://acme.stellar.local:8000`.
+  `https://acme.sdp.example.org`.
+- Refuses `http:` URLs unless the host is `localhost`, `127.0.0.1`, `[::1]` or ends in
+  `.localhost` (for example `http://acme.sdp.localhost:8000`), so the key is never sent in
+  cleartext. Set `allowInsecureHttp: true` to allow plain http on a private network you
+  trust.
 - Failures raise `SdpError` with the HTTP status. When the SDP rejects the instruction
   file, the line-by-line reasons are in `error.extras`.
 

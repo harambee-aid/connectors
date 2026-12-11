@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SdpClient, SdpError, type SdpPayment } from '../src/sdp/client.js';
 
-const BASE = 'http://acme.stellar.local:8000';
+const BASE = 'http://acme.sdp.localhost:8000';
 const KEY = 'SDP_secret_key';
 
 interface Call {
